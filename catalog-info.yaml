@@ -6,7 +6,7 @@ metadata:
   annotations:
     github.com/project-slug: Staffbase/cla-github-action
     github.com/team-slug: Staffbase/workflow-enthusiasts
-    backstage.io/source-location: github:https://github.com/Staffbase/cla-github-action
+    backstage.io/source-location: url:https://github.com/Staffbase/cla-github-action/
   tags:
     - github-actions
     - cla
