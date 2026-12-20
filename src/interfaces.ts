@@ -54,7 +54,7 @@ export interface ReactedCommitterMap {
 }
 
 /** Shape of a single record in the signatures JSON file. */
-export interface Signature {
+interface Signature {
   name: string
   id: number
   comment_id?: number | undefined

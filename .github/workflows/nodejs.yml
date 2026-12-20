@@ -3,31 +3,39 @@ name: build
 on:
   push:
     branches:
-      - '*'
-    tags:
-      - '*'
-  pull_request:
-    branches:
-      - master
+      - '**'
 
 permissions:
   contents: read
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [20.x, 22.x, 24.x]
     steps:
       - name: "Checkout repository"
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Use Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '24'
+          cache: 'npm'
+      - name: Authenticate to Artifact Registry
+        id: gar
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/753004700074/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-artifact-reader@global-iam-436113.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
       - name: Npm install
-        run: npm ci
+        run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ steps.gar.outputs.access_token }}
       - name: Npm build
         run: npm run build --if-present
       - name: Lint (prettier + knip + publint)

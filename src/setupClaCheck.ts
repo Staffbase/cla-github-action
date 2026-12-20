@@ -206,8 +206,7 @@ function detectOpenerMismatch(
 
 function readOpener(): { id: number; login: string } | undefined {
   const opener = context.payload.pull_request?.user as
-    | { id?: number; login?: string }
-    | undefined
+    { id?: number; login?: string } | undefined
   if (!opener?.id || !opener.login) return undefined
   return { id: opener.id, login: opener.login }
 }

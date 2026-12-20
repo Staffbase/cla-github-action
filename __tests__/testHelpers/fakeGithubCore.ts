@@ -5,19 +5,19 @@
  * smoke tests).
  */
 
-export interface FileRecord {
+interface FileRecord {
   sha: string
   content: string // base64
 }
 
-export interface Comment {
+interface Comment {
   id: number
   body: string
   user: { login: string; id: number }
   created_at: string
 }
 
-export interface PullRequest {
+interface PullRequest {
   number: number
   head: { sha: string; ref: string }
   merged?: boolean
@@ -29,18 +29,18 @@ export interface PullRequest {
   }>
 }
 
-export interface WorkflowRun {
+interface WorkflowRun {
   id: number
   conclusion: 'success' | 'failure' | null
 }
 
-export interface Workflow {
+interface Workflow {
   id: number
   name: string
   runs: WorkflowRun[]
 }
 
-export interface RepoState {
+interface RepoState {
   id: number
   files: Map<string, FileRecord>
   comments: Map<number, Comment[]>
@@ -64,13 +64,13 @@ export interface FakeRepoHandle {
   state: RepoState
 }
 
-export interface RouteResult {
+interface RouteResult {
   status: number
   body: string // serialized JSON (or empty string)
   headers?: Record<string, string> | undefined
 }
 
-export interface FaultInjection {
+interface FaultInjection {
   method: string
   pathPattern: RegExp
   status: number

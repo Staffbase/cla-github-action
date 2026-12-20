@@ -43,7 +43,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  CLAssistant:
+  CLAAssistant:
     if: >-
       (github.event.issue.pull_request && (
         contains(github.event.comment.body, 'recheck') ||
