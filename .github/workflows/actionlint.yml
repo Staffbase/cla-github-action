@@ -2,18 +2,20 @@ name: actionlint
 
 on:
   push:
-    branches: ['*']
-  pull_request:
-    branches: [master]
+    branches: ['**']
     paths:
       - '.github/workflows/**'
 
 permissions:
   contents: read
 
+concurrency:
+  group: actionlint-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   actionlint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install and run actionlint
