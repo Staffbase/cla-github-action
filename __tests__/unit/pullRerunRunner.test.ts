@@ -5,12 +5,11 @@ import {
 } from '../testHelpers/mockAgent'
 import { resetEnv, setDefaultInputs } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import * as pullRerunRunner from '../../src/pullRerunRunner'
 
-const modulePath = require.resolve('../../src/pullRerunRunner')
 function loadModule() {
   reloadOctokit()
-  delete require.cache[modulePath]
-  return require('../../src/pullRerunRunner') as typeof import('../../src/pullRerunRunner')
+  return pullRerunRunner
 }
 
 function json(
@@ -53,9 +52,12 @@ describe('reRunLastWorkFlowIfRequired', () => {
   })
 
   it('for issue_comment: locates the workflow, finds the last run, and reruns it if failed', async () => {
-    setContext({ eventName: 'issue_comment', issueNumber: 9, payload: {} })
-    // @ts-ignore — workflow name is read from context
-    require('@actions/github').context.workflow = 'cla-check'
+    setContext({
+      eventName: 'issue_comment',
+      issueNumber: 9,
+      workflow: 'cla-check',
+      payload: {}
+    })
 
     json(http, 'GET', '/repos/acme/widgets/pulls/9', {
       head: { ref: 'feature/cla', sha: 'sha-9', repo: { id: 100 } }
@@ -101,9 +103,12 @@ describe('reRunLastWorkFlowIfRequired', () => {
   })
 
   it('does not rerun when the last workflow conclusion is success', async () => {
-    setContext({ eventName: 'issue_comment', issueNumber: 9, payload: {} })
-    // @ts-ignore
-    require('@actions/github').context.workflow = 'cla-check'
+    setContext({
+      eventName: 'issue_comment',
+      issueNumber: 9,
+      workflow: 'cla-check',
+      payload: {}
+    })
 
     json(http, 'GET', '/repos/acme/widgets/pulls/9', {
       head: { ref: 'feature/cla', sha: 'sha-9', repo: { id: 100 } }
@@ -143,9 +148,12 @@ describe('reRunLastWorkFlowIfRequired', () => {
   })
 
   it('selects the workflow run matching head_sha and head_repository when two forks share a branch name', async () => {
-    setContext({ eventName: 'issue_comment', issueNumber: 12, payload: {} })
-    // @ts-ignore
-    require('@actions/github').context.workflow = 'cla-check'
+    setContext({
+      eventName: 'issue_comment',
+      issueNumber: 12,
+      workflow: 'cla-check',
+      payload: {}
+    })
 
     json(http, 'GET', '/repos/acme/widgets/pulls/12', {
       head: { ref: 'main', sha: 'sha-pr-12', repo: { id: 200 } }

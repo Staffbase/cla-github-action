@@ -5,12 +5,11 @@ import {
 } from '../testHelpers/mockAgent'
 import { resetEnv } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import * as pullRequestLock from '../../src/pullrequest/pullRequestLock'
 
-const modulePath = require.resolve('../../src/pullrequest/pullRequestLock')
 function loadModule() {
   reloadOctokit()
-  delete require.cache[modulePath]
-  return require('../../src/pullrequest/pullRequestLock') as typeof import('../../src/pullrequest/pullRequestLock')
+  return pullRequestLock
 }
 
 describe('lockPullRequest', () => {

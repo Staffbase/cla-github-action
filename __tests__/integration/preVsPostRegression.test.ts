@@ -12,11 +12,13 @@ import { execFileSync, spawn } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { fileURLToPath } from 'url'
 import {
   startFakeGitHubHttp,
   FakeGitHubHttp
 } from '../testHelpers/fakeGithubHttp'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PRE_REF_COMMIT = 'eeb7f3f'
 const currentDist = path.resolve(__dirname, '..', '..', 'dist', 'index.js')
 let preDist: string | null = null

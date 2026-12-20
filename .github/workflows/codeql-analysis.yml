@@ -30,6 +30,10 @@ jobs:
         uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           languages: javascript
+          # Scan TypeScript source only; dist/index.js is a generated bundle of third-party deps.
+          config: |
+            paths-ignore:
+              - dist
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3

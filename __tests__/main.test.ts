@@ -1,37 +1,36 @@
-import * as core from '@actions/core'
+import { jest } from '@jest/globals'
 import * as github from '@actions/github'
-import { context } from '@actions/github'
-import { setupClaCheck } from '../src/setupClaCheck'
-import {
-  lockPullRequest,
-  unlockPullRequest
-} from '../src/pullrequest/pullRequestLock'
-import { run } from '../src/main'
+import { resetEnv, setInput } from './testHelpers/env'
+import { setContext } from './testHelpers/context'
 
-jest.mock('@actions/core')
-jest.mock('@actions/github')
-jest.mock('../src/pullrequest/pullRequestLock')
-jest.mock('../src/setupClaCheck')
-const mockedGetClas = jest.mocked(setupClaCheck)
-const mockedLockPullRequest = jest.mocked(lockPullRequest)
-const mockedUnlockPullRequest = jest.mocked(unlockPullRequest)
-const mockedCoreGetInput = jest.mocked(core.getInput)
+const mockedGetClas = jest.fn<() => Promise<void>>()
+const mockedLockPullRequest = jest.fn<() => Promise<void>>()
+const mockedUnlockPullRequest = jest.fn<() => Promise<void>>()
+
+jest.unstable_mockModule('../src/pullrequest/pullRequestLock', () => ({
+  lockPullRequest: mockedLockPullRequest,
+  unlockPullRequest: mockedUnlockPullRequest
+}))
+jest.unstable_mockModule('../src/setupClaCheck', () => ({
+  setupClaCheck: mockedGetClas
+}))
+
+const { run } = await import('../src/main')
 
 describe('Pull request event', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
+    resetEnv()
     mockedGetClas.mockReset()
     mockedLockPullRequest.mockReset()
     mockedUnlockPullRequest.mockReset()
-    mockedCoreGetInput.mockImplementation((name: string) =>
-      name === 'lock-pullrequest-aftermerge' ? 'true' : ''
-    )
-    // @ts-ignore
-    github.context = {
-      eventName: 'pull_request',
-      ref: 'refs/pull/232/merge',
-      workflow: 'CLA Assistant',
-      action: 'ibakshaygithub-action-1',
+    setInput('lock-pullrequest-aftermerge', 'true')
+    setContext({
+      owner: 'ibakshay',
+      repo: 'auto-assign',
+      issueNumber: 1,
       actor: 'ibakshay',
+      eventName: 'pull_request',
+      workflow: 'CLA Assistant',
       payload: {
         action: 'closed',
         number: '1',
@@ -50,19 +49,11 @@ describe('Pull request event', () => {
             login: 'ibakshay'
           }
         }
-      },
-      repo: {
-        owner: 'ibakshay',
-        repo: 'auto-assign'
-      },
-      issue: {
-        owner: 'kentaro-m',
-        repo: 'auto-assign',
-        number: 1
-      },
-      sha: ''
-    }
+      }
+    })
   })
+
+  afterEach(resetEnv)
 
   test('the lockPullRequest  method should be called if there is a pull request merge/closed', async () => {
     await run()
@@ -97,7 +88,7 @@ describe('Pull request event', () => {
   })
 
   test('the unlockPullRequest method should not be called if lock-pullrequest-aftermerge is disabled', async () => {
-    mockedCoreGetInput.mockImplementation(() => 'false')
+    setInput('lock-pullrequest-aftermerge', 'false')
     github.context.payload.action = 'reopened'
     github.context.payload.pull_request!.locked = true
     await run()
@@ -106,7 +97,7 @@ describe('Pull request event', () => {
   })
 
   test('the checkcla method should be called on a merged/closed pull request if lock-pullrequest-aftermerge is disabled', async () => {
-    mockedCoreGetInput.mockImplementation(() => 'false')
+    setInput('lock-pullrequest-aftermerge', 'false')
     await run()
     expect(mockedLockPullRequest).not.toHaveBeenCalled()
     expect(mockedGetClas).toHaveBeenCalled()

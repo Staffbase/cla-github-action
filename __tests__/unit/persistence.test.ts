@@ -5,13 +5,11 @@ import {
 } from '../testHelpers/mockAgent'
 import { resetEnv, setDefaultInputs, setInput } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
-
-const persistencePath = require.resolve('../../src/persistence/persistence')
+import * as persistence from '../../src/persistence/persistence'
 
 function loadPersistence() {
   reloadOctokit()
-  delete require.cache[persistencePath]
-  return require('../../src/persistence/persistence') as typeof import('../../src/persistence/persistence')
+  return persistence
 }
 
 describe('persistence', () => {

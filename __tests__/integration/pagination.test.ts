@@ -10,14 +10,11 @@
 import { installFakeGitHub, FakeGitHub } from '../testHelpers/fakeGithub'
 import { resetEnv, setDefaultInputs } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import signatureComment from '../../src/pullrequest/signatureComment'
 
 function loadSignatureComment() {
   reloadOctokit()
-  for (const path of Object.keys(require.cache)) {
-    if (path.includes('/src/')) delete require.cache[path]
-  }
-  return require('../../src/pullrequest/signatureComment')
-    .default as typeof import('../../src/pullrequest/signatureComment').default
+  return signatureComment
 }
 
 describe('pagination', () => {
