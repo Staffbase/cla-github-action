@@ -31866,21 +31866,35 @@ const input = __importStar(__nccwpck_require__(1902));
 function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-function isAllowListed(value) {
+function matchesPattern(pattern, value) {
+    if (pattern.includes('*')) {
+        const regex = escapeRegExp(pattern).split('\\*').join('.*');
+        return new RegExp(`^${regex}$`).test(value);
+    }
+    return pattern === value;
+}
+function isAllowListed(value, emailOnly) {
     const allowListPatterns = input.getAllowListItem().split(',');
     return allowListPatterns.some(rawPattern => {
         const pattern = rawPattern.trim();
-        if (pattern.includes('*')) {
-            const regex = escapeRegExp(pattern).split('\\*').join('.*');
-            return new RegExp(regex).test(value);
-        }
-        return pattern === value;
+        if (emailOnly && !pattern.includes('@'))
+            return false;
+        return matchesPattern(pattern, value);
     });
 }
 function checkAllowList(committers) {
-    return committers.filter(committer => committer &&
-        !isAllowListed(committer.name) &&
-        !(committer.email && isAllowListed(committer.email)));
+    return committers.filter(committer => {
+        if (!committer)
+            return false;
+        // Only match login/name patterns (such as *[bot]) against verified GitHub
+        // accounts (id > 0); unlinked commits can only match explicit email entries
+        // containing '@' so login globs like 'bot*' cannot exempt spoofed emails.
+        if (committer.id > 0 && isAllowListed(committer.name, false))
+            return false;
+        if (committer.email && isAllowListed(committer.email, true))
+            return false;
+        return true;
+    });
 }
 
 
@@ -31935,12 +31949,37 @@ query($owner:String! $name:String! $number:Int! $cursor:String){
         }
     }
 }`;
+const MAX_NOREPLY_LOOKUPS = 50;
+function verifyCoAuthorNoreply(login, expectedId, cache) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const key = login.toLowerCase();
+        if (!cache.has(key)) {
+            // Cap unique user lookups per PR so untrusted commit trailers cannot exhaust API quota.
+            if (cache.size >= MAX_NOREPLY_LOOKUPS)
+                return null;
+            try {
+                const res = yield octokit_1.octokit.rest.users.getByUsername({ username: login });
+                cache.set(key, { id: res.data.id, login: res.data.login });
+            }
+            catch (err) {
+                if ((0, errors_1.errorStatus)(err) === 404) {
+                    cache.set(key, null);
+                    return null;
+                }
+                throw err;
+            }
+        }
+        const user = cache.get(key);
+        return user && user.id === expectedId ? user : null;
+    });
+}
 function getCommitters() {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
+        var _a;
         try {
             const seenKeys = new Set();
             const committers = [];
+            const verifiedUsers = new Map();
             function addCommitter(c) {
                 var _a;
                 const key = `${c.id}:${(_a = c.email) !== null && _a !== void 0 ? _a : ''}:${c.name}`;
@@ -31961,21 +32000,23 @@ function getCommitters() {
                 const page = response.repository.pullRequest.commits;
                 for (const edge of page.edges) {
                     const commit = edge.node.commit;
-                    const linkedUser = ((_a = commit.author) === null || _a === void 0 ? void 0 : _a.user) || ((_b = commit.committer) === null || _b === void 0 ? void 0 : _b.user);
-                    const rawActor = commit.author || commit.committer || {};
+                    // Preserve the commit author even when unlinked — do not fall back to
+                    // commit.committer.user, which would misattribute cherry-picked commits.
+                    const actor = (_a = commit.author) !== null && _a !== void 0 ? _a : commit.committer;
+                    const linkedUser = actor === null || actor === void 0 ? void 0 : actor.user;
                     const isLinked = Boolean(linkedUser === null || linkedUser === void 0 ? void 0 : linkedUser.databaseId);
-                    addCommitter(Object.assign({ name: (linkedUser === null || linkedUser === void 0 ? void 0 : linkedUser.login) || rawActor.name || rawActor.email || '', id: (linkedUser === null || linkedUser === void 0 ? void 0 : linkedUser.databaseId) || 0, pullRequestNo: github_1.context.issue.number }, (isLinked ? {} : { email: rawActor.email })));
+                    addCommitter(Object.assign({ name: (linkedUser === null || linkedUser === void 0 ? void 0 : linkedUser.login) || (actor === null || actor === void 0 ? void 0 : actor.name) || (actor === null || actor === void 0 ? void 0 : actor.email) || '', id: (linkedUser === null || linkedUser === void 0 ? void 0 : linkedUser.databaseId) || 0, pullRequestNo: github_1.context.issue.number }, (isLinked ? {} : { email: actor === null || actor === void 0 ? void 0 : actor.email })));
                     // Co-authored-by: trailers on the commit message count toward the
-                    // committer set. If the trailer email is a GitHub noreply form
-                    // (<id>+<login>@users.noreply.github.com or
-                    // <login>@users.noreply.github.com), extract the login + numeric id
-                    // directly. Otherwise surface as an unknown committer with email so
-                    // the unlinked-email block guides the contributor.
+                    // committer set. Verify noreply <id>+<login> pairs against GitHub so a
+                    // forged trailer cannot pair a real user's id with a spoofed login.
                     for (const coAuthor of (0, coAuthors_1.parseCoAuthors)(commit.message || '')) {
-                        if (coAuthor.noreplyId && coAuthor.noreplyLogin) {
+                        const verified = coAuthor.noreplyId && coAuthor.noreplyLogin
+                            ? yield verifyCoAuthorNoreply(coAuthor.noreplyLogin, coAuthor.noreplyId, verifiedUsers)
+                            : null;
+                        if (verified) {
                             addCommitter({
-                                name: coAuthor.noreplyLogin,
-                                id: coAuthor.noreplyId,
+                                name: verified.login,
+                                id: verified.id,
                                 pullRequestNo: github_1.context.issue.number
                             });
                         }
@@ -32390,12 +32431,22 @@ function reRunLastWorkFlowIfRequired() {
             core.debug(`rerun not required for event ${github_1.context.eventName}`);
             return;
         }
-        const branch = yield getBranchOfPullRequest();
+        const head = yield getPullRequestHead();
+        if (!head.sha || !head.repoId) {
+            core.debug('PR head sha or repository id missing; skipping workflow rerun');
+            return;
+        }
         const workflowId = yield getSelfWorkflowId();
-        const runs = yield listWorkflowRunsInBranch(branch, workflowId);
-        const firstRun = runs.data.workflow_runs[0];
-        if (runs.data.total_count > 0 && firstRun) {
-            const run = firstRun.id;
+        const runs = yield listWorkflowRunsForPullRequest(head, workflowId);
+        const matchingRun = runs.data.workflow_runs.find(run => {
+            var _a, _b;
+            return run.head_sha === head.sha &&
+                ((_a = run.head_repository) === null || _a === void 0 ? void 0 : _a.id) === head.repoId &&
+                (!((_b = run.pull_requests) === null || _b === void 0 ? void 0 : _b.length) ||
+                    run.pull_requests.some(pr => pr.number === github_1.context.issue.number));
+        });
+        if (runs.data.total_count > 0 && matchingRun) {
+            const run = matchingRun.id;
             const isLastWorkFlowFailed = yield checkIfLastWorkFlowFailed(run);
             if (isLastWorkFlowFailed) {
                 core.debug(`Rerunning build run ${run}`);
@@ -32404,14 +32455,19 @@ function reRunLastWorkFlowIfRequired() {
         }
     });
 }
-function getBranchOfPullRequest() {
+function getPullRequestHead() {
     return __awaiter(this, void 0, void 0, function* () {
+        var _a;
         const pullRequest = yield octokit_1.octokit.rest.pulls.get({
             owner: github_1.context.repo.owner,
             repo: github_1.context.repo.repo,
             pull_number: github_1.context.issue.number
         });
-        return pullRequest.data.head.ref;
+        return {
+            ref: pullRequest.data.head.ref,
+            sha: pullRequest.data.head.sha,
+            repoId: (_a = pullRequest.data.head.repo) === null || _a === void 0 ? void 0 : _a.id
+        };
     });
 }
 function getSelfWorkflowId() {
@@ -32436,21 +32492,13 @@ function getSelfWorkflowId() {
         throw new Error(`Unable to locate this workflow's ID in this repository, can't trigger job..`);
     });
 }
-function listWorkflowRunsInBranch(branch, workflowId) {
+function listWorkflowRunsForPullRequest(head, workflowId) {
     return __awaiter(this, void 0, void 0, function* () {
-        core.debug(`listing workflow runs on branch ${branch}`);
-        // Paginate to be robust on active repos. The caller only reads
-        // workflow_runs[0], so we stop after the first page for performance —
-        // GitHub returns runs newest-first, so page 1 always contains the most
-        // recent run.
-        const runs = yield octokit_1.octokit.rest.actions.listWorkflowRuns({
-            owner: github_1.context.repo.owner,
-            repo: github_1.context.repo.repo,
-            branch,
-            workflow_id: workflowId,
-            event: 'pull_request_target',
-            per_page: 100
-        });
+        core.debug(`listing workflow runs on branch ${head.ref}`);
+        // GitHub returns runs newest-first, so page 1 contains the most recent run.
+        // Filter by head_sha when available so two forks using the same branch name
+        // (e.g. main) cannot rerun each other's CLA check.
+        const runs = yield octokit_1.octokit.rest.actions.listWorkflowRuns(Object.assign(Object.assign({ owner: github_1.context.repo.owner, repo: github_1.context.repo.repo, branch: head.ref }, (head.sha ? { head_sha: head.sha } : {})), { workflow_id: workflowId, event: 'pull_request_target', per_page: 100 }));
         return runs;
     });
 }
@@ -33142,6 +33190,10 @@ function createClaFileAndPRComment(committers, committerMap) {
         const initialContentString = JSON.stringify(initialContent, null, 3);
         const initialContentBinary = Buffer.from(initialContentString).toString('base64');
         yield (0, persistence_1.createFile)(initialContentBinary).catch((error) => core.setFailed(`Error occurred when creating the signed contributors file: ${(0, errors_1.errorMessage)(error)}. Make sure the branch where signatures are stored is NOT protected.`));
+        // If every contributor is already allowlisted, let the first PR pass after bootstrapping the file.
+        if (committers.length === 0) {
+            return { claFileContent: initialContent, sha: '' };
+        }
         yield (0, pullRequestComment_1.default)(committerMap, committers);
         throw new Error(`Committers of pull request ${github_1.context.issue.number} have to sign the CLA`);
     });

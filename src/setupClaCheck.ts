@@ -104,7 +104,7 @@ async function getCLAFileContentandSHA(
 async function createClaFileAndPRComment(
   committers: Committer[],
   committerMap: CommitterMap
-): Promise<void> {
+): Promise<void | ClafileContentAndSha> {
   committerMap.notSigned = committers
   committerMap.signed = []
   committers.map(committer => {
@@ -113,7 +113,7 @@ async function createClaFileAndPRComment(
     }
   })
 
-  const initialContent = { signedContributors: [] }
+  const initialContent: ClaFileContent = { signedContributors: [] }
   const initialContentString = JSON.stringify(initialContent, null, 3)
   const initialContentBinary =
     Buffer.from(initialContentString).toString('base64')
@@ -123,6 +123,10 @@ async function createClaFileAndPRComment(
       `Error occurred when creating the signed contributors file: ${errorMessage(error)}. Make sure the branch where signatures are stored is NOT protected.`
     )
   )
+  // If every contributor is already allowlisted, let the first PR pass after bootstrapping the file.
+  if (committers.length === 0) {
+    return { claFileContent: initialContent, sha: '' }
+  }
   await prCommentSetup(committerMap, committers)
   throw new Error(
     `Committers of pull request ${context.issue.number} have to sign the CLA`

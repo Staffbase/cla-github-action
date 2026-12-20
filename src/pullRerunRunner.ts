@@ -16,13 +16,23 @@ export async function reRunLastWorkFlowIfRequired() {
     return
   }
 
-  const branch = await getBranchOfPullRequest()
+  const head = await getPullRequestHead()
+  if (!head.sha || !head.repoId) {
+    core.debug('PR head sha or repository id missing; skipping workflow rerun')
+    return
+  }
   const workflowId = await getSelfWorkflowId()
-  const runs = await listWorkflowRunsInBranch(branch, workflowId)
+  const runs = await listWorkflowRunsForPullRequest(head, workflowId)
 
-  const firstRun = runs.data.workflow_runs[0]
-  if (runs.data.total_count > 0 && firstRun) {
-    const run = firstRun.id
+  const matchingRun = runs.data.workflow_runs.find(
+    run =>
+      run.head_sha === head.sha &&
+      run.head_repository?.id === head.repoId &&
+      (!run.pull_requests?.length ||
+        run.pull_requests.some(pr => pr.number === context.issue.number))
+  )
+  if (runs.data.total_count > 0 && matchingRun) {
+    const run = matchingRun.id
 
     const isLastWorkFlowFailed: boolean = await checkIfLastWorkFlowFailed(run)
     if (isLastWorkFlowFailed) {
@@ -34,14 +44,24 @@ export async function reRunLastWorkFlowIfRequired() {
   }
 }
 
-async function getBranchOfPullRequest(): Promise<string> {
+interface PullRequestHead {
+  ref: string
+  sha?: string | undefined
+  repoId?: number | undefined
+}
+
+async function getPullRequestHead(): Promise<PullRequestHead> {
   const pullRequest = await octokit.rest.pulls.get({
     owner: context.repo.owner,
     repo: context.repo.repo,
     pull_number: context.issue.number
   })
 
-  return pullRequest.data.head.ref
+  return {
+    ref: pullRequest.data.head.ref,
+    sha: pullRequest.data.head.sha,
+    repoId: pullRequest.data.head.repo?.id
+  }
 }
 
 async function getSelfWorkflowId(): Promise<number> {
@@ -74,21 +94,29 @@ async function getSelfWorkflowId(): Promise<number> {
   )
 }
 
-async function listWorkflowRunsInBranch(
-  branch: string,
+async function listWorkflowRunsForPullRequest(
+  head: PullRequestHead,
   workflowId: number
 ): Promise<{
-  data: { total_count: number; workflow_runs: Array<{ id: number }> }
+  data: {
+    total_count: number
+    workflow_runs: Array<{
+      id: number
+      head_sha?: string
+      head_repository?: { id?: number } | null
+      pull_requests?: Array<{ number: number }> | null
+    }>
+  }
 }> {
-  core.debug(`listing workflow runs on branch ${branch}`)
-  // Paginate to be robust on active repos. The caller only reads
-  // workflow_runs[0], so we stop after the first page for performance —
-  // GitHub returns runs newest-first, so page 1 always contains the most
-  // recent run.
+  core.debug(`listing workflow runs on branch ${head.ref}`)
+  // GitHub returns runs newest-first, so page 1 contains the most recent run.
+  // Filter by head_sha when available so two forks using the same branch name
+  // (e.g. main) cannot rerun each other's CLA check.
   const runs = await octokit.rest.actions.listWorkflowRuns({
     owner: context.repo.owner,
     repo: context.repo.repo,
-    branch,
+    branch: head.ref,
+    ...(head.sha ? { head_sha: head.sha } : {}),
     workflow_id: workflowId,
     event: 'pull_request_target',
     per_page: 100

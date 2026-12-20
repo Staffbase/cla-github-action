@@ -2,8 +2,8 @@ import { resetEnv, setInput } from '../testHelpers/env'
 import { checkAllowList } from '../../src/checkAllowList'
 import { Committer } from '../../src/interfaces'
 
-function committer(name: string, email?: string): Committer {
-  return { name, id: 0, pullRequestNo: 1, ...(email ? { email } : {}) }
+function committer(name: string, email?: string, id = 1): Committer {
+  return { name, id, pullRequestNo: 1, ...(email ? { email } : {}) }
 }
 
 describe('checkAllowList', () => {
@@ -119,5 +119,42 @@ describe('checkAllowList', () => {
       committer('bob', 'bob@example.com')
     ])
     expect(result.map(c => c.name)).toEqual(['alice', 'bob'])
+  })
+
+  it('does not exempt unlinked committers (id=0) by name against *[bot] or login patterns', () => {
+    setInput('allowlist', '*[bot],alice')
+    const result = checkAllowList([
+      committer('fake[bot]', 'evil@attacker.com', 0),
+      committer('alice', 'evil@attacker.com', 0),
+      committer('dependabot[bot]', undefined, 49699333)
+    ])
+    expect(result.map(c => c.name)).toEqual(['fake[bot]', 'alice'])
+  })
+
+  it('still exempts unlinked committers (id=0) when their email matches an allowlist entry', () => {
+    setInput('allowlist', 'noreply@anthropic.com,*[bot],bot*')
+    const result = checkAllowList([
+      committer('Claude Opus', 'noreply@anthropic.com', 0),
+      committer('fake[bot]', 'evil@attacker.com', 0),
+      committer('Attacker', 'bot-evil@attacker.com', 0)
+    ])
+    expect(result.map(c => c.name)).toEqual(['fake[bot]', 'Attacker'])
+  })
+
+  it('anchors glob patterns so substrings do not match', () => {
+    setInput('allowlist', '*@anthropic.com,acme-*,*[bot]')
+    const result = checkAllowList([
+      committer('spoof1', 'alice@anthropic.com.evil.example', 0),
+      committer('not-acme-bot', undefined, 2),
+      committer('dependabot[bot]-evil', undefined, 3),
+      committer('Claude', 'noreply@anthropic.com', 0),
+      committer('acme-bot', undefined, 4),
+      committer('dependabot[bot]', undefined, 5)
+    ])
+    expect(result.map(c => c.name)).toEqual([
+      'spoof1',
+      'not-acme-bot',
+      'dependabot[bot]-evil'
+    ])
   })
 })

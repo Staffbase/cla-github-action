@@ -1,7 +1,7 @@
 import { octokit } from './octokit'
 import { context } from '@actions/github'
 import { Committer } from './interfaces'
-import { errorMessage } from './shared/errors'
+import { errorMessage, errorStatus } from './shared/errors'
 import { parseCoAuthors } from './shared/coAuthors'
 
 interface GraphQLUser {
@@ -67,10 +67,40 @@ query($owner:String! $name:String! $number:Int! $cursor:String){
     }
 }`
 
+const MAX_NOREPLY_LOOKUPS = 50
+
+async function verifyCoAuthorNoreply(
+  login: string,
+  expectedId: number,
+  cache: Map<string, { id: number; login: string } | null>
+): Promise<{ id: number; login: string } | null> {
+  const key = login.toLowerCase()
+  if (!cache.has(key)) {
+    // Cap unique user lookups per PR so untrusted commit trailers cannot exhaust API quota.
+    if (cache.size >= MAX_NOREPLY_LOOKUPS) return null
+    try {
+      const res = await octokit.rest.users.getByUsername({ username: login })
+      cache.set(key, { id: res.data.id, login: res.data.login })
+    } catch (err) {
+      if (errorStatus(err) === 404) {
+        cache.set(key, null)
+        return null
+      }
+      throw err
+    }
+  }
+  const user = cache.get(key)
+  return user && user.id === expectedId ? user : null
+}
+
 export default async function getCommitters(): Promise<Committer[]> {
   try {
     const seenKeys = new Set<string>()
     const committers: Committer[] = []
+    const verifiedUsers = new Map<
+      string,
+      { id: number; login: string } | null
+    >()
 
     function addCommitter(c: Committer): void {
       const key = `${c.id}:${c.email ?? ''}:${c.name}`
@@ -94,27 +124,34 @@ export default async function getCommitters(): Promise<Committer[]> {
       const page = response.repository.pullRequest.commits
       for (const edge of page.edges) {
         const commit = edge.node.commit
-        const linkedUser = commit.author?.user || commit.committer?.user
-        const rawActor = commit.author || commit.committer || {}
+        // Preserve the commit author even when unlinked — do not fall back to
+        // commit.committer.user, which would misattribute cherry-picked commits.
+        const actor = commit.author ?? commit.committer
+        const linkedUser = actor?.user
         const isLinked = Boolean(linkedUser?.databaseId)
         addCommitter({
-          name: linkedUser?.login || rawActor.name || rawActor.email || '',
+          name: linkedUser?.login || actor?.name || actor?.email || '',
           id: linkedUser?.databaseId || 0,
           pullRequestNo: context.issue.number,
-          ...(isLinked ? {} : { email: rawActor.email })
+          ...(isLinked ? {} : { email: actor?.email })
         })
 
         // Co-authored-by: trailers on the commit message count toward the
-        // committer set. If the trailer email is a GitHub noreply form
-        // (<id>+<login>@users.noreply.github.com or
-        // <login>@users.noreply.github.com), extract the login + numeric id
-        // directly. Otherwise surface as an unknown committer with email so
-        // the unlinked-email block guides the contributor.
+        // committer set. Verify noreply <id>+<login> pairs against GitHub so a
+        // forged trailer cannot pair a real user's id with a spoofed login.
         for (const coAuthor of parseCoAuthors(commit.message || '')) {
-          if (coAuthor.noreplyId && coAuthor.noreplyLogin) {
+          const verified =
+            coAuthor.noreplyId && coAuthor.noreplyLogin
+              ? await verifyCoAuthorNoreply(
+                  coAuthor.noreplyLogin,
+                  coAuthor.noreplyId,
+                  verifiedUsers
+                )
+              : null
+          if (verified) {
             addCommitter({
-              name: coAuthor.noreplyLogin,
-              id: coAuthor.noreplyId,
+              name: verified.login,
+              id: verified.id,
               pullRequestNo: context.issue.number
             })
           } else {
