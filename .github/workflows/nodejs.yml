@@ -33,7 +33,7 @@ jobs:
           token_format: access_token
           create_credentials_file: false
       - name: Npm install
-        run: npm ci
+        run: npm ci --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ steps.gar.outputs.access_token }}
       - name: Npm build
