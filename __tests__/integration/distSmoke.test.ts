@@ -2,11 +2,13 @@ import { spawn } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { fileURLToPath } from 'url'
 import {
   startFakeGitHubHttp,
   FakeGitHubHttp
 } from '../testHelpers/fakeGithubHttp'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distPath = path.resolve(__dirname, '..', '..', 'dist', 'index.js')
 
 function writeEventFile(payload: unknown): string {

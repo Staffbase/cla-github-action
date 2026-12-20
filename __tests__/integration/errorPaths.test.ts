@@ -8,33 +8,42 @@
  * behaviour after retries are exhausted, and use longer per-test timeouts to
  * accommodate the retry delays.
  */
-import * as core from '@actions/core'
+import { jest } from '@jest/globals'
 import { installFakeGitHub, FakeGitHub } from '../testHelpers/fakeGithub'
 import { resetEnv, setDefaultInputs } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import { run } from '../../src/main'
 
 async function runAction() {
   reloadOctokit()
-  for (const path of Object.keys(require.cache)) {
-    if (path.includes('/src/')) delete require.cache[path]
-  }
-  const { run } = require('../../src/main') as typeof import('../../src/main')
   await run()
 }
 
 function watchCore() {
-  const failed = jest.spyOn(core, 'setFailed').mockImplementation(() => {})
-  const warned = jest.spyOn(core, 'warning').mockImplementation(() => {})
+  const failures: string[] = []
+  const warnings: string[] = []
+  const prevExitCode = process.exitCode
+  const write = jest
+    .spyOn(process.stdout, 'write')
+    .mockImplementation(chunk => {
+      const line = String(chunk)
+      if (line.startsWith('::error::')) {
+        failures.push(line.slice('::error::'.length).trimEnd())
+      } else if (line.startsWith('::warning::')) {
+        warnings.push(line.slice('::warning::'.length).trimEnd())
+      }
+      return true
+    })
   return {
     get failures() {
-      return failed.mock.calls.map(c => String(c[0]))
+      return failures
     },
     get warnings() {
-      return warned.mock.calls.map(c => String(c[0]))
+      return warnings
     },
     restore() {
-      failed.mockRestore()
-      warned.mockRestore()
+      write.mockRestore()
+      process.exitCode = prevExitCode
     }
   }
 }

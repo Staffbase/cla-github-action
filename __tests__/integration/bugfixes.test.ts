@@ -1,30 +1,39 @@
-import * as core from '@actions/core'
+import { jest } from '@jest/globals'
 import { installFakeGitHub, FakeGitHub } from '../testHelpers/fakeGithub'
 import { resetEnv, setDefaultInputs } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import { run } from '../../src/main'
 
 async function runAction() {
   reloadOctokit()
-  for (const path of Object.keys(require.cache)) {
-    if (path.includes('/src/')) delete require.cache[path]
-  }
-  const { run } = require('../../src/main') as typeof import('../../src/main')
   await run()
 }
 
 function watchCore() {
-  const failed = jest.spyOn(core, 'setFailed').mockImplementation(() => {})
-  const info = jest.spyOn(core, 'info').mockImplementation(() => {})
+  const failures: string[] = []
+  const infos: string[] = []
+  const prevExitCode = process.exitCode
+  const write = jest
+    .spyOn(process.stdout, 'write')
+    .mockImplementation(chunk => {
+      const line = String(chunk)
+      if (line.startsWith('::error::')) {
+        failures.push(line.slice('::error::'.length).trimEnd())
+      } else if (!line.startsWith('::')) {
+        infos.push(line.trimEnd())
+      }
+      return true
+    })
   return {
     get failures() {
-      return failed.mock.calls.map(c => String(c[0]))
+      return failures
     },
     get infos() {
-      return info.mock.calls.map(c => String(c[0]))
+      return infos
     },
     restore() {
-      failed.mockRestore()
-      info.mockRestore()
+      write.mockRestore()
+      process.exitCode = prevExitCode
     }
   }
 }

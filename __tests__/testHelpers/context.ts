@@ -1,4 +1,5 @@
 import * as github from '@actions/github'
+import { _resetOctokitClientsForTests } from '../../src/octokit'
 
 interface TestContext {
   owner: string
@@ -20,23 +21,25 @@ const defaults: TestContext = {
   payload: {}
 }
 
-/** Overwrite the @actions/github context with test values. */
+/** Overwrite the @actions/github context properties with test values. */
 export function setContext(overrides: Partial<TestContext> = {}): TestContext {
   const ctx = { ...defaults, ...overrides }
-  // @ts-ignore — overwrite the readonly Context instance for test setup
-  github.context = {
-    repo: { owner: ctx.owner, repo: ctx.repo },
-    issue: { owner: ctx.owner, repo: ctx.repo, number: ctx.issueNumber },
-    actor: ctx.actor,
-    eventName: ctx.eventName,
-    workflow: ctx.workflow,
-    payload: ctx.payload
-  }
+  github.context.actor = ctx.actor
+  github.context.eventName = ctx.eventName
+  github.context.workflow = ctx.workflow
+  github.context.payload = ctx.payload
+  Object.defineProperty(github.context, 'repo', {
+    value: { owner: ctx.owner, repo: ctx.repo },
+    configurable: true
+  })
+  Object.defineProperty(github.context, 'issue', {
+    value: { owner: ctx.owner, repo: ctx.repo, number: ctx.issueNumber },
+    configurable: true
+  })
   return ctx
 }
 
-/** Drop the module cache for src/octokit.ts so a test-owned GITHUB_TOKEN is picked up. */
+/** Reset cached Octokit clients so a test-owned GITHUB_TOKEN is picked up. */
 export function reloadOctokit(): void {
-  const p = require.resolve('../../src/octokit')
-  delete require.cache[p]
+  _resetOctokitClientsForTests()
 }

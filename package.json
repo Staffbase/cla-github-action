@@ -2,7 +2,7 @@
   "name": "github-action",
   "version": "0.0.1",
   "description": "GitHub Action for storing CLA signatures",
-  "type": "commonjs",
+  "type": "module",
   "main": "lib/main.js",
   "private": true,
   "files": [
@@ -10,8 +10,8 @@
     "action.yml"
   ],
   "scripts": {
-    "test": "jest",
-    "build": "tsc && ncc build",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
+    "build": "tsc && esbuild src/main.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.js --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
     "buildAndAdd": "npm run build && git add .",
     "format": "prettier --write \"src/**/*.ts\" \"__tests__/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"__tests__/**/*.ts\"",
@@ -30,14 +30,15 @@
     "setup"
   ],
   "dependencies": {
-    "@actions/core": "^1.11.1",
-    "@actions/github": "^6.0.1",
-    "@octokit/plugin-retry": "^6.1.0"
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "@octokit/plugin-retry": "^8.1.1"
   },
   "devDependencies": {
+    "@jest/globals": "^30.5.2",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
-    "@vercel/ncc": "^0.45.1",
+    "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
     "knip": "^6.6.1",
@@ -45,7 +46,7 @@
     "publint": "^0.3.18",
     "ts-jest": "^29.0.5",
     "typescript": "^6.0.3",
-    "undici": "^5.29.0"
+    "undici": "^7.30.5"
   },
   "author": "ibakshay",
   "license": "Apache-2.0",

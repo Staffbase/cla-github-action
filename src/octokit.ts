@@ -62,7 +62,7 @@ export const octokit: Octokit = new Proxy({} as Octokit, {
   }
 })
 
-export function isPersonalAccessTokenPresent(): boolean {
+function isPersonalAccessTokenPresent(): boolean {
   return Boolean(process.env.PERSONAL_ACCESS_TOKEN)
 }
 

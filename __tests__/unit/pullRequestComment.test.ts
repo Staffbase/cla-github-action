@@ -5,12 +5,11 @@ import {
 } from '../testHelpers/mockAgent'
 import { resetEnv, setDefaultInputs } from '../testHelpers/env'
 import { reloadOctokit, setContext } from '../testHelpers/context'
+import pullRequestComment from '../../src/pullrequest/pullRequestComment'
 
-const modulePath = require.resolve('../../src/pullrequest/pullRequestComment')
 function loadModule() {
   reloadOctokit()
-  delete require.cache[modulePath]
-  return require('../../src/pullrequest/pullRequestComment').default as (
+  return pullRequestComment as (
     committerMap: any,
     committers: any
   ) => Promise<any>
