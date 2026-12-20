@@ -1,0 +1,15 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: cla-github-action
+  description: CLA Assistant GitHub Action (Staffbase fork)
+  annotations:
+    github.com/project-slug: Staffbase/cla-github-action
+    github.com/team-slug: Staffbase/workflow-enthusiasts
+    backstage.io/source-location: url:https://github.com/Staffbase/cla-github-action/
+  tags:
+    - github-actions
+    - cla
+spec:
+  type: other
+  lifecycle: production

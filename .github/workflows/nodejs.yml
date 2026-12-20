@@ -2,13 +2,16 @@ name: build
 
 on:
   push:
-   branches:
-    - '*'
-   tags:
-    - '*'
+    branches:
+      - '*'
+    tags:
+      - '*'
   pull_request:
-   branches:
-   - master
+    branches:
+      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -17,35 +20,17 @@ jobs:
       matrix:
         node-version: [20.x, 22.x, 24.x]
     steps:
-    - name: Initialize Energy Estimation
-      uses: green-coding-berlin/eco-ci-energy-estimation@v1
-      with:
-        task: start-measurement
-    - name: "Checkout repository"
-      uses: actions/checkout@v4
-    - name: Checkout Repo Measurement
-      uses: green-coding-berlin/eco-ci-energy-estimation@v1
-      with:
-        task: get-measurement
-        label: 'repository checkout'
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-    - name: Npm install
-      run: npm ci
-    - name: Lint (prettier + knip + publint)
-      run: npm run lint
-    - name: Npm test
-      run: npm test
-    - name: Npm build
-      run: npm run build --if-present
-    - name: Checkout Repo Measurement
-      uses: green-coding-berlin/eco-ci-energy-estimation@v1
-      with:
-        task: get-measurement
-        label: 'Npm activities'
-    - name: Show Energy Results
-      uses: green-coding-berlin/eco-ci-energy-estimation@v1
-      with:
-        task: display-results
+      - name: "Checkout repository"
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Npm install
+        run: npm ci
+      - name: Npm build
+        run: npm run build --if-present
+      - name: Lint (prettier + knip + publint)
+        run: npm run lint
+      - name: Npm test
+        run: npm test
