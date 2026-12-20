@@ -12,6 +12,7 @@ import {
  */
 export interface FakeGitHub {
   repo(owner: string, name: string): FakeRepoHandle
+  addUser: FakeGitHubCore['addUser']
   recordedLocks: FakeGitHubCore['recordedLocks']
   recordedRerunRequests: FakeGitHubCore['recordedRerunRequests']
   injectFailure: FakeGitHubCore['injectFailure']
@@ -47,6 +48,7 @@ export function installFakeGitHub(): FakeGitHub {
 
   return {
     repo: core.repo,
+    addUser: core.addUser,
     recordedLocks: core.recordedLocks,
     recordedRerunRequests: core.recordedRerunRequests,
     injectFailure: core.injectFailure,

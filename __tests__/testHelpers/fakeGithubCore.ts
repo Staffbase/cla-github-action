@@ -24,6 +24,7 @@ export interface PullRequest {
   state?: 'open' | 'closed'
   commits: Array<{
     author: { login?: string; name?: string; id?: number; email?: string }
+    committer?: { login?: string; name?: string; id?: number; email?: string }
     message?: string
   }>
 }
@@ -80,6 +81,7 @@ export interface FaultInjection {
 
 export interface FakeGitHubCore {
   repo(owner: string, name: string): FakeRepoHandle
+  addUser(login: string, id: number): void
   recordedLocks: Array<{ owner: string; repo: string; issue: number }>
   recordedRerunRequests: Array<{ owner: string; repo: string; runId: number }>
   /**
@@ -97,6 +99,7 @@ function sha(counter: number, prefix = 'sha'): string {
 
 export function createFakeGitHubCore(): FakeGitHubCore {
   const repos = new Map<string, RepoState>()
+  const users = new Map<string, { login: string; id: number }>()
   const recordedLocks: FakeGitHubCore['recordedLocks'] = []
   const recordedRerunRequests: FakeGitHubCore['recordedRerunRequests'] = []
   let nextRepoId = 1000
@@ -277,6 +280,12 @@ export function createFakeGitHubCore(): FakeGitHubCore {
       workflow_runs: wf.runs.map(r => ({ id: r.id, conclusion: r.conclusion }))
     })
   })
+  addRoute(getRoutes, '/users/:username', m => {
+    const username = decodeURIComponent(m[1]!)
+    const user = users.get(username.toLowerCase())
+    if (!user) return notFound()
+    return json(200, user)
+  })
   addRoute(getRoutes, '/repos/:owner/:repo/actions/runs/:id', m => {
     const owner = decodeURIComponent(m[1]!)
     const name = decodeURIComponent(m[2]!)
@@ -413,7 +422,21 @@ export function createFakeGitHubCore(): FakeGitHubCore {
                 }
               : null
           },
-          committer: { name: c.author.name || c.author.login || '', user: null }
+          committer: {
+            name:
+              c.committer?.name ||
+              c.committer?.login ||
+              c.author.name ||
+              c.author.login ||
+              '',
+            user: c.committer?.login
+              ? {
+                  id: `MDQ6VXNl${c.committer.id}`,
+                  databaseId: c.committer.id,
+                  login: c.committer.login
+                }
+              : null
+          }
         }
       },
       cursor: 'c1'
@@ -540,8 +563,13 @@ export function createFakeGitHubCore(): FakeGitHubCore {
     faults.push({ ...spec })
   }
 
+  function addUser(login: string, id: number): void {
+    users.set(login.toLowerCase(), { login, id })
+  }
+
   return {
     repo: repoHandle,
+    addUser,
     recordedLocks,
     recordedRerunRequests,
     injectFailure,

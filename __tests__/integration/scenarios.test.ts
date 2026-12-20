@@ -374,6 +374,7 @@ describe('CLA action end-to-end scenarios', () => {
 
   it('Co-authored-by trailers count as committers', async () => {
     const watch = watchCore()
+    fake.addUser('bob', 2002)
     // Commit authored by alice, co-authored by bob (via noreply id form).
     fake.repo('acme', 'widgets').addPullRequest({
       number: 14,
@@ -550,6 +551,95 @@ describe('CLA action end-to-end scenarios', () => {
     const body = fake.repo('acme', 'widgets').listComments(17)[0]!.body
     expect(body).toContain('[!NOTE]')
     expect(body).not.toContain('[!CAUTION]')
+    watch.restore()
+  })
+
+  it('Unlinked commit author does not fall back to linked committer on cherry-picks', async () => {
+    const watch = watchCore()
+    fake.repo('acme', 'widgets').addPullRequest({
+      number: 18,
+      head: { sha: 'headsha', ref: 'feature/cherry-unlinked' },
+      commits: [
+        {
+          author: { name: 'External Dev', email: 'external@example.com' },
+          committer: { login: 'alice', id: 1001 }
+        }
+      ]
+    })
+    fake.repo('acme', 'widgets').setFile('signatures/cla.json', {
+      signedContributors: [{ name: 'alice', id: 1001 }]
+    })
+
+    setContext({
+      owner: 'acme',
+      repo: 'widgets',
+      issueNumber: 18,
+      actor: 'alice',
+      eventName: 'pull_request_target',
+      payload: {
+        action: 'opened',
+        pull_request: {
+          number: 18,
+          state: 'open',
+          user: { login: 'alice', id: 1001 }
+        },
+        repository: { id: fake.repo('acme', 'widgets').state.id }
+      }
+    })
+
+    await runAction()
+
+    const body = fake.repo('acme', 'widgets').listComments(18)[0]!.body
+    expect(body).toContain('external@example.com')
+    expect(watch.failures.join('\n')).toMatch(
+      /Committers of Pull Request number 18/
+    )
+    watch.restore()
+  })
+
+  it('Forged bot name and spoofed co-author noreply id do not bypass CLA or opener guard', async () => {
+    const watch = watchCore()
+    fake.addUser('mallory', 3003)
+    fake.repo('acme', 'widgets').addPullRequest({
+      number: 19,
+      head: { sha: 'headsha', ref: 'feature/spoof' },
+      commits: [
+        {
+          author: { name: 'fake[bot]', email: 'mallory@attacker.example' },
+          message:
+            'Spoof\n\nCo-authored-by: Fake Bot <3003+fake[bot]@users.noreply.github.com>'
+        }
+      ]
+    })
+    fake.repo('acme', 'widgets').setFile('signatures/cla.json', {
+      signedContributors: []
+    })
+
+    setContext({
+      owner: 'acme',
+      repo: 'widgets',
+      issueNumber: 19,
+      actor: 'mallory',
+      eventName: 'pull_request_target',
+      payload: {
+        action: 'opened',
+        pull_request: {
+          number: 19,
+          state: 'open',
+          user: { login: 'mallory', id: 3003 }
+        },
+        repository: { id: fake.repo('acme', 'widgets').state.id }
+      }
+    })
+
+    await runAction()
+
+    expect(watch.failures.join('\n')).toMatch(
+      /Committers of Pull Request number 19/
+    )
+    const body = fake.repo('acme', 'widgets').listComments(19)[0]!.body
+    expect(body).toContain('@mallory')
+    expect(body).toContain('mallory@attacker.example')
     watch.restore()
   })
 })

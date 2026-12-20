@@ -84,6 +84,41 @@ describe('bug fixes', () => {
       expect(watch.failures.join('\n')).toMatch(/Committers of pull request 7/)
       watch.restore()
     })
+
+    it('creates the signatures file and passes when no file exists yet and every contributor is allowlisted', async () => {
+      const watch = watchCore()
+      fake.repo('acme', 'widgets').addPullRequest({
+        number: 17,
+        head: { sha: 'headsha', ref: 'deps/bump' },
+        commits: [{ author: { login: 'dependabot[bot]', id: 49699333 } }]
+      })
+
+      setContext({
+        owner: 'acme',
+        repo: 'widgets',
+        issueNumber: 17,
+        actor: 'dependabot[bot]',
+        eventName: 'pull_request_target',
+        payload: {
+          pull_request: {
+            number: 17,
+            state: 'open',
+            user: { login: 'dependabot[bot]', id: 49699333 }
+          },
+          repository: { id: fake.repo('acme', 'widgets').state.id },
+          action: 'opened'
+        }
+      })
+
+      await runAction()
+
+      const sigFile = fake
+        .repo('acme', 'widgets')
+        .getFile('signatures/cla.json') as any
+      expect(sigFile).toEqual({ signedContributors: [] })
+      expect(watch.failures).toEqual([])
+      watch.restore()
+    })
   })
 
   describe('C3: already-signed contributor with no prior bot comment gets feedback', () => {

@@ -1,14 +1,15 @@
 > [!NOTE]
-> This is a fork of [contributor-assistant/github-action](https://github.com/contributor-assistant/github-action)
-> (archived upstream 2026-03-23). It is maintained for internal use only and is
-> **not** intended as a general-purpose community successor. No support or issue
-> triage is offered.
+> This is Staffbase's fork of [iainmcgin/cla-github-action](https://github.com/iainmcgin/cla-github-action)
+> (originally forked from [contributor-assistant/github-action](https://github.com/contributor-assistant/github-action),
+> archived upstream 2026-03-23). It is maintained for Staffbase's public repositories
+> and is **not** intended as a general-purpose community successor.
 >
-> Divergences from upstream are documented in [CHANGELOG.md](./CHANGELOG.md).
-> Highlights: Node 24 runtime, `@actions/github` v6, TypeScript 6 with full
-> strict mode, comprehensive test harness (in-process fake + subprocess smoke
-> tests + pre-/post-refactor regression diff), pagination fixes, and the
-> `require-opener-as-author` impersonation guard.
+> Key additions on top of upstream:
+> - Preserves unlinked commit authors instead of falling back to committers on cherry-picks.
+> - Verifies `Co-authored-by:` noreply `<id>+<login>` pairs against GitHub and restricts allowlist name/glob matching (such as `*[bot]`) to verified GitHub accounts.
+> - Matches workflow reruns by `head_sha` and `head_repository` so forks sharing a branch name (e.g. `main`) cannot rerun each other's checks.
+> - Allows fully allowlisted PRs to pass when bootstrapping a missing signatures file.
+> - Prior history is documented in [CHANGELOG.md](./CHANGELOG.md).
 
 # Handling CLAs and DCOs via GitHub Action
 
@@ -40,16 +41,19 @@ permissions:
   actions: write
   contents: write # this can be 'read' if the signatures are in remote repository
   pull-requests: write
-  statuses: write
 
 jobs:
-  CLAAssistant:
+  CLAssistant:
+    if: >-
+      (github.event.issue.pull_request && (
+        contains(github.event.comment.body, 'recheck') ||
+        contains(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA')
+      )) || github.event_name == 'pull_request_target'
     runs-on: ubuntu-latest
     steps:
       - name: "CLA Assistant"
-        if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target'
         # Pin to a full 40-character commit SHA, not a tag — see "Pinning by commit SHA" below.
-        uses: iainmcgin/cla-github-action@0d27e5a16278d4adb6b0c4b92f08ad27b0a21dc8 # v3.2.0
+        uses: Staffbase/cla-github-action@<commit-sha>
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # the below token should have repo scope and must be manually added by you in the repository's secret
