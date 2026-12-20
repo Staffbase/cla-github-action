@@ -31866,15 +31866,20 @@ const input = __importStar(__nccwpck_require__(1902));
 function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-function isAllowListed(value) {
+function matchesPattern(pattern, value) {
+    if (pattern.includes('*')) {
+        const regex = escapeRegExp(pattern).split('\\*').join('.*');
+        return new RegExp(`^${regex}$`).test(value);
+    }
+    return pattern === value;
+}
+function isAllowListed(value, emailOnly) {
     const allowListPatterns = input.getAllowListItem().split(',');
     return allowListPatterns.some(rawPattern => {
         const pattern = rawPattern.trim();
-        if (pattern.includes('*')) {
-            const regex = escapeRegExp(pattern).split('\\*').join('.*');
-            return new RegExp(`^${regex}$`).test(value);
-        }
-        return pattern === value;
+        if (emailOnly && !pattern.includes('@'))
+            return false;
+        return matchesPattern(pattern, value);
     });
 }
 function checkAllowList(committers) {
@@ -31882,10 +31887,11 @@ function checkAllowList(committers) {
         if (!committer)
             return false;
         // Only match login/name patterns (such as *[bot]) against verified GitHub
-        // accounts (id > 0); unlinked commits can only match explicit email entries.
-        if (committer.id > 0 && isAllowListed(committer.name))
+        // accounts (id > 0); unlinked commits can only match explicit email entries
+        // containing '@' so login globs like 'bot*' cannot exempt spoofed emails.
+        if (committer.id > 0 && isAllowListed(committer.name, false))
             return false;
-        if (committer.email && isAllowListed(committer.email))
+        if (committer.email && isAllowListed(committer.email, true))
             return false;
         return true;
     });
@@ -31943,16 +31949,24 @@ query($owner:String! $name:String! $number:Int! $cursor:String){
         }
     }
 }`;
+const MAX_NOREPLY_LOOKUPS = 50;
 function verifyCoAuthorNoreply(login, expectedId, cache) {
     return __awaiter(this, void 0, void 0, function* () {
         const key = login.toLowerCase();
         if (!cache.has(key)) {
+            // Cap unique user lookups per PR so untrusted commit trailers cannot exhaust API quota.
+            if (cache.size >= MAX_NOREPLY_LOOKUPS)
+                return null;
             try {
                 const res = yield octokit_1.octokit.rest.users.getByUsername({ username: login });
                 cache.set(key, { id: res.data.id, login: res.data.login });
             }
-            catch (_a) {
-                cache.set(key, null);
+            catch (err) {
+                if ((0, errors_1.errorStatus)(err) === 404) {
+                    cache.set(key, null);
+                    return null;
+                }
+                throw err;
             }
         }
         const user = cache.get(key);
@@ -32418,14 +32432,18 @@ function reRunLastWorkFlowIfRequired() {
             return;
         }
         const head = yield getPullRequestHead();
+        if (!head.sha || !head.repoId) {
+            core.debug('PR head sha or repository id missing; skipping workflow rerun');
+            return;
+        }
         const workflowId = yield getSelfWorkflowId();
         const runs = yield listWorkflowRunsForPullRequest(head, workflowId);
         const matchingRun = runs.data.workflow_runs.find(run => {
-            var _a;
-            return (!run.head_sha || run.head_sha === head.sha) &&
-                (!head.repoId ||
-                    !((_a = run.head_repository) === null || _a === void 0 ? void 0 : _a.id) ||
-                    run.head_repository.id === head.repoId);
+            var _a, _b;
+            return run.head_sha === head.sha &&
+                ((_a = run.head_repository) === null || _a === void 0 ? void 0 : _a.id) === head.repoId &&
+                (!((_b = run.pull_requests) === null || _b === void 0 ? void 0 : _b.length) ||
+                    run.pull_requests.some(pr => pr.number === github_1.context.issue.number));
         });
         if (runs.data.total_count > 0 && matchingRun) {
             const run = matchingRun.id;

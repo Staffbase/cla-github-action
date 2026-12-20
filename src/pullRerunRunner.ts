@@ -17,15 +17,19 @@ export async function reRunLastWorkFlowIfRequired() {
   }
 
   const head = await getPullRequestHead()
+  if (!head.sha || !head.repoId) {
+    core.debug('PR head sha or repository id missing; skipping workflow rerun')
+    return
+  }
   const workflowId = await getSelfWorkflowId()
   const runs = await listWorkflowRunsForPullRequest(head, workflowId)
 
   const matchingRun = runs.data.workflow_runs.find(
     run =>
-      (!run.head_sha || run.head_sha === head.sha) &&
-      (!head.repoId ||
-        !run.head_repository?.id ||
-        run.head_repository.id === head.repoId)
+      run.head_sha === head.sha &&
+      run.head_repository?.id === head.repoId &&
+      (!run.pull_requests?.length ||
+        run.pull_requests.some(pr => pr.number === context.issue.number))
   )
   if (runs.data.total_count > 0 && matchingRun) {
     const run = matchingRun.id
@@ -100,6 +104,7 @@ async function listWorkflowRunsForPullRequest(
       id: number
       head_sha?: string
       head_repository?: { id?: number } | null
+      pull_requests?: Array<{ number: number }> | null
     }>
   }
 }> {

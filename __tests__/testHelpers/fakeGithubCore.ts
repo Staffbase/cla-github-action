@@ -245,9 +245,10 @@ export function createFakeGitHubCore(): FakeGitHubCore {
     const num = parseInt(m[3]!, 10)
     const pr = getRepo(owner, name).pulls.get(num)
     if (!pr) return notFound()
+    const repo = getRepo(owner, name)
     return json(200, {
       number: pr.number,
-      head: pr.head,
+      head: { repo: { id: repo.id }, ...pr.head },
       merged: !!pr.merged,
       state: pr.state || 'open'
     })
@@ -273,11 +274,18 @@ export function createFakeGitHubCore(): FakeGitHubCore {
     const owner = decodeURIComponent(m[1]!)
     const name = decodeURIComponent(m[2]!)
     const id = parseInt(m[3]!, 10)
-    const wf = getRepo(owner, name).workflows.find(w => w.id === id)
+    const repo = getRepo(owner, name)
+    const wf = repo.workflows.find(w => w.id === id)
     if (!wf) return notFound()
+    const defaultSha = repo.pulls.values().next().value?.head.sha ?? 'headsha'
     return json(200, {
       total_count: wf.runs.length,
-      workflow_runs: wf.runs.map(r => ({ id: r.id, conclusion: r.conclusion }))
+      workflow_runs: wf.runs.map(r => ({
+        id: r.id,
+        conclusion: r.conclusion,
+        head_sha: defaultSha,
+        head_repository: { id: repo.id }
+      }))
     })
   })
   addRoute(getRoutes, '/users/:username', m => {

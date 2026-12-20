@@ -642,4 +642,53 @@ describe('CLA action end-to-end scenarios', () => {
     expect(body).toContain('mallory@attacker.example')
     watch.restore()
   })
+
+  it('Registered bot login paired with mismatched opener id in Co-authored-by trailer stays unknown and fails opener guard', async () => {
+    const watch = watchCore()
+    fake.addUser('real-bot[bot]', 9999)
+    fake.repo('acme', 'widgets').addPullRequest({
+      number: 20,
+      head: { sha: 'headsha', ref: 'feature/mismatched-coauthor' },
+      commits: [
+        {
+          author: { login: 'alice', id: 1001 },
+          message:
+            'Signed commit\n\nCo-authored-by: Real Bot <3003+real-bot[bot]@users.noreply.github.com>'
+        }
+      ]
+    })
+    fake.repo('acme', 'widgets').setFile('signatures/cla.json', {
+      signedContributors: [
+        { name: 'alice', id: 1001 },
+        { name: 'mallory', id: 3003 }
+      ]
+    })
+
+    setContext({
+      owner: 'acme',
+      repo: 'widgets',
+      issueNumber: 20,
+      actor: 'mallory',
+      eventName: 'pull_request_target',
+      payload: {
+        action: 'opened',
+        pull_request: {
+          number: 20,
+          state: 'open',
+          user: { login: 'mallory', id: 3003 }
+        },
+        repository: { id: fake.repo('acme', 'widgets').state.id }
+      }
+    })
+
+    await runAction()
+
+    const body = fake.repo('acme', 'widgets').listComments(20)[0]!.body
+    expect(body).toContain('3003+real-bot[bot]@users.noreply.github.com')
+    expect(body).toContain('[!CAUTION]')
+    expect(watch.failures.join('\n')).toMatch(
+      /Committers of Pull Request number 20/
+    )
+    watch.restore()
+  })
 })

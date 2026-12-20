@@ -1,7 +1,7 @@
 import { octokit } from './octokit'
 import { context } from '@actions/github'
 import { Committer } from './interfaces'
-import { errorMessage } from './shared/errors'
+import { errorMessage, errorStatus } from './shared/errors'
 import { parseCoAuthors } from './shared/coAuthors'
 
 interface GraphQLUser {
@@ -67,6 +67,8 @@ query($owner:String! $name:String! $number:Int! $cursor:String){
     }
 }`
 
+const MAX_NOREPLY_LOOKUPS = 50
+
 async function verifyCoAuthorNoreply(
   login: string,
   expectedId: number,
@@ -74,11 +76,17 @@ async function verifyCoAuthorNoreply(
 ): Promise<{ id: number; login: string } | null> {
   const key = login.toLowerCase()
   if (!cache.has(key)) {
+    // Cap unique user lookups per PR so untrusted commit trailers cannot exhaust API quota.
+    if (cache.size >= MAX_NOREPLY_LOOKUPS) return null
     try {
       const res = await octokit.rest.users.getByUsername({ username: login })
       cache.set(key, { id: res.data.id, login: res.data.login })
-    } catch {
-      cache.set(key, null)
+    } catch (err) {
+      if (errorStatus(err) === 404) {
+        cache.set(key, null)
+        return null
+      }
+      throw err
     }
   }
   const user = cache.get(key)

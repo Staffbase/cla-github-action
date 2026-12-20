@@ -58,7 +58,7 @@ describe('reRunLastWorkFlowIfRequired', () => {
     require('@actions/github').context.workflow = 'cla-check'
 
     json(http, 'GET', '/repos/acme/widgets/pulls/9', {
-      head: { ref: 'feature/cla' }
+      head: { ref: 'feature/cla', sha: 'sha-9', repo: { id: 100 } }
     })
     json(
       http,
@@ -77,7 +77,12 @@ describe('reRunLastWorkFlowIfRequired', () => {
       })
       .reply(
         200,
-        { total_count: 1, workflow_runs: [{ id: 777 }] },
+        {
+          total_count: 1,
+          workflow_runs: [
+            { id: 777, head_sha: 'sha-9', head_repository: { id: 100 } }
+          ]
+        },
         { headers: { 'content-type': 'application/json' } }
       )
     json(http, 'GET', '/repos/acme/widgets/actions/runs/777', {
@@ -101,7 +106,7 @@ describe('reRunLastWorkFlowIfRequired', () => {
     require('@actions/github').context.workflow = 'cla-check'
 
     json(http, 'GET', '/repos/acme/widgets/pulls/9', {
-      head: { ref: 'feature/cla' }
+      head: { ref: 'feature/cla', sha: 'sha-9', repo: { id: 100 } }
     })
     json(
       http,
@@ -120,7 +125,12 @@ describe('reRunLastWorkFlowIfRequired', () => {
       })
       .reply(
         200,
-        { total_count: 1, workflow_runs: [{ id: 777 }] },
+        {
+          total_count: 1,
+          workflow_runs: [
+            { id: 777, head_sha: 'sha-9', head_repository: { id: 100 } }
+          ]
+        },
         { headers: { 'content-type': 'application/json' } }
       )
     json(http, 'GET', '/repos/acme/widgets/actions/runs/777', {
@@ -158,11 +168,16 @@ describe('reRunLastWorkFlowIfRequired', () => {
       .reply(
         200,
         {
-          total_count: 2,
+          total_count: 3,
           workflow_runs: [
             {
+              id: 889,
+              head_sha: 'sha-pr-12',
+              head_repository: null
+            },
+            {
               id: 888,
-              head_sha: 'sha-other-fork',
+              head_sha: 'sha-pr-12',
               head_repository: { id: 999 }
             },
             {
