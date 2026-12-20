@@ -8,7 +8,7 @@
 
 Enforces Contributor License Agreement (CLA) or Developer Certificate of Origin (DCO)
 signing on pull requests via PR comments, storing signatures in a JSON file on an
-unprotected branch (default `signatures`) or in a remote repository.
+unprotected branch (recommended: `signatures`; action default: `master`) or in a remote repository.
 
 ## Key hardening over upstream
 
@@ -79,7 +79,7 @@ git ls-remote https://github.com/Staffbase/cla-github-action.git refs/heads/mast
 
 1. On PR `opened`, `reopened`, or `synchronize`, the action checks all commit authors, co-authors, and the PR opener against the allowlist and the signatures JSON file.
 2. If anyone has not signed, the action posts or updates a PR comment and fails the check.
-3. Contributors sign by commenting `I have read the CLA Document and I hereby sign the CLA` (or re-trigger with `recheck`). The action records their signature on the `signatures` branch and reruns the failed `pull_request_target` check.
+3. Contributors sign by commenting `I have read the CLA Document and I hereby sign the CLA` (or re-trigger with `recheck`). The action records their signature on the configured signatures branch and reruns the failed `pull_request_target` check.
 4. When a PR is closed and merged, the action optionally locks the PR conversation (`lock-pullrequest-aftermerge: true`) so signature comments cannot be edited or deleted.
 
 ## Environment variables
